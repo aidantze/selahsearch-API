@@ -8,7 +8,7 @@ const THEME_SCORE_THRESHOLD = 0.2;
 
 function formatBookName(bookInput) {
     let book = bookInput.trim().toLowerCase();
-    const aliases = { "song of songs": "song of solomon", "psalm": "psalms" };
+    const aliases = { "song of songs": "song of solomon", "psalms": "psalm" };
     if (aliases[book]) book = aliases[book];
     book = book.replace(/(^\w|\s\w)/g, m => m.toUpperCase());
     return book.replace(/\sOf\s/g, " of ");
