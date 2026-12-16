@@ -1,6 +1,6 @@
 {
   "collectionKey": "marsfield_cc",
-  "totalSongs": 56,
+  "totalSongs": 62,
   "songs": [
     {
       "id": "1",
@@ -449,6 +449,54 @@
       "artist": "Emu Music",
       "year": "2020",
       "filename": "your_word.txt"
+    },
+    {
+      "id": "57",
+      "slug": "jesus_christ_over_everything",
+      "name": "Jesus Christ Over Everything",
+      "artist": "Canyon Hills Worship",
+      "year": "2024",
+      "filename": "jesus_christ_over_everything.txt"
+    },
+    {
+      "id": "58",
+      "slug": "praise_the_king",
+      "name": "Praise The King",
+      "artist": "Corey Voss",
+      "year": "2015",
+      "filename": "praise_the_king.txt"
+    },
+    {
+      "id": "59",
+      "slug": "our_saving_grace",
+      "name": "Our Saving Grace",
+      "artist": "Ville Worship",
+      "year": "2025",
+      "filename": "our_saving_grace.txt"
+    },
+    {
+      "id": "60",
+      "slug": "from_everlasting_psalm_90",
+      "name": "From Everlasting (psalm 90)",
+      "artist": "Sovereign Grace",
+      "year": "2022",
+      "filename": "from_everlasting_psalm_90.txt"
+    },
+    {
+      "id": "61",
+      "slug": "nothing_but_the_blood",
+      "name": "Nothing But The Blood",
+      "artist": "Robert Lowry",
+      "year": "1876",
+      "filename": "nothing_but_the_blood.txt"
+    },
+    {
+      "id": "62",
+      "slug": "my_hope_is_not_in_what_i_own",
+      "name": "My Hope Is Not In What I Own",
+      "artist": "Keith & Kristyn Getty",
+      "year": "2014",
+      "filename": "my_hope_is_not_in_what_i_own.txt"
     }
   ]
 }

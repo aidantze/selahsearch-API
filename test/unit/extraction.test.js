@@ -1,5 +1,7 @@
 const { describe, it, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { extractPassage, formatBookName, getAllLyrics, getCollections, getLyrics } = require('../../src/extraction');
 
 mock.method(console, 'log', () => {});
@@ -78,6 +80,14 @@ describe('stored collections', () => {
             assert.ok(songs.length > 0);
             const incomplete = songs.filter(s => !(s.name && s.artist && s.year && s.lyrics)).map(s => s.slug);
             assert.deepEqual(incomplete, []);
+        });
+        it(`${ key } has matching metadata and lyrics files, numbered in order`, () => {
+            const dir = path.join(__dirname, '../../src/store', key);
+            const { collectionKey, totalSongs, songs } = JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json')));
+            assert.equal(collectionKey, key);
+            assert.equal(totalSongs, songs.length);
+            assert.deepEqual(songs.map(s => s.id), songs.map((_, i) => String(i + 1)));
+            assert.deepEqual(fs.readdirSync(path.join(dir, 'lyrics')).sort(), songs.map(s => s.filename).sort());
         });
         it(`${ key } has no repeated song names`, () => {
             const names = getAllLyrics(key).map(s => s.name);

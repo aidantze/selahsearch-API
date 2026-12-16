@@ -36,6 +36,10 @@ Copy `.env.example` to `.env` to get started.
 
 `GET /collections/v1` lists the song collections, without their songs. It returns the entries in `src/store/collections.json`, so a collection added there appears on the website too. `GET /songs/v1?collection=<key>` returns the songs in one collection.
 
+To change the songs, run these from the root directory and follow the prompts. Commit the changed files afterwards.
+- `node src/tools/add_new_song.js` adds a song to a collection
+- `node src/tools/move_song.js` moves a song, with its lyrics and metadata, from one collection to another
+
 ## AI explanations
 
 `POST /songs/matches/explanation/v1` and `POST /text/matches/explanation/v1` explain why the five best songs suit a search. They take the same body as `/songs/matches/v1` and `/text/matches/v1`, and return a `summary` and a `reason` for each song, written by Google Gemini.
@@ -52,7 +56,7 @@ Errors from Gemini have a `code`: `refused` (422), `rate_limited` (429) or `unav
 | Command | What it runs |
 | --- | --- |
 | `npm test` | Everything below |
-| `npm run test:unit` | Passage lookup, caching, and checks that every stored song is complete |
+| `npm run test:unit` | Passage lookup, caching, moving songs, and checks that every stored song is complete |
 | `npm run test:integration` | Every route, with the NLP worker and Gemini stubbed |
 | `npm run test:e2e` | The real server process, against local stand-ins for the NLP worker and Gemini |
 

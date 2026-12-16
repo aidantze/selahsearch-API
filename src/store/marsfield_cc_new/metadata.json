@@ -1,6 +1,6 @@
 {
   "collectionKey": "marsfield_cc_new",
-  "totalSongs": 41,
+  "totalSongs": 35,
   "songs": [
     {
       "id": "1",
@@ -116,14 +116,6 @@
     },
     {
       "id": "15",
-      "slug": "our_saving_grace",
-      "name": "Our Saving Grace",
-      "artist": "Ville Worship",
-      "year": "2025",
-      "filename": "our_saving_grace.txt"
-    },
-    {
-      "id": "16",
       "slug": "build_my_life",
       "name": "Build My Life",
       "artist": "Pat Barrett",
@@ -131,7 +123,7 @@
       "filename": "build_my_life.txt"
     },
     {
-      "id": "17",
+      "id": "16",
       "slug": "here_we_stand",
       "name": "Here We Stand",
       "artist": "Emu Music",
@@ -139,7 +131,7 @@
       "filename": "here_we_stand.txt"
     },
     {
-      "id": "18",
+      "id": "17",
       "slug": "holy_forever",
       "name": "Holy Forever",
       "artist": "Chris Tomlin",
@@ -147,15 +139,7 @@
       "filename": "holy_forever.txt"
     },
     {
-      "id": "19",
-      "slug": "nothing_but_the_blood",
-      "name": "Nothing But The Blood",
-      "artist": "Robert Lowry",
-      "year": "1876",
-      "filename": "nothing_but_the_blood.txt"
-    },
-    {
-      "id": "20",
+      "id": "18",
       "slug": "shepherd",
       "name": "Shepherd",
       "artist": "Cityalight",
@@ -163,7 +147,7 @@
       "filename": "shepherd.txt"
     },
     {
-      "id": "21",
+      "id": "19",
       "slug": "there_is_one_gospel",
       "name": "There Is One Gospel",
       "artist": "Cityalight",
@@ -171,15 +155,7 @@
       "filename": "there_is_one_gospel.txt"
     },
     {
-      "id": "22",
-      "slug": "my_hope_is_not_in_what_i_own",
-      "name": "My Hope Is Not In What I Own",
-      "artist": "Keith & Kristyn Getty",
-      "year": "2014",
-      "filename": "my_hope_is_not_in_what_i_own.txt"
-    },
-    {
-      "id": "23",
+      "id": "20",
       "slug": "light_of_the_world_sing_hallelujah",
       "name": "Light Of The World (sing Hallelujah)",
       "artist": "We The Kingdom",
@@ -187,7 +163,7 @@
       "filename": "light_of_the_world_sing_hallelujah.txt"
     },
     {
-      "id": "24",
+      "id": "21",
       "slug": "light_and_momentary",
       "name": "Light And Momentary",
       "artist": "For All Seasons",
@@ -195,7 +171,7 @@
       "filename": "light_and_momentary.txt"
     },
     {
-      "id": "25",
+      "id": "22",
       "slug": "beneath_the_waters_i_will_rise",
       "name": "Beneath The Waters (i Will Rise)",
       "artist": "Hillsong Worship",
@@ -203,7 +179,7 @@
       "filename": "beneath_the_waters_i_will_rise.txt"
     },
     {
-      "id": "26",
+      "id": "23",
       "slug": "o_come_to_the_altar",
       "name": "O Come To The Altar",
       "artist": "Elevation Worship",
@@ -211,15 +187,7 @@
       "filename": "o_come_to_the_altar.txt"
     },
     {
-      "id": "27",
-      "slug": "from_everlasting_psalm_90",
-      "name": "From Everlasting (psalm 90)",
-      "artist": "Sovereign Grace",
-      "year": "2022",
-      "filename": "from_everlasting_psalm_90.txt"
-    },
-    {
-      "id": "28",
+      "id": "24",
       "slug": "he_will_be",
       "name": "He Will Be",
       "artist": "Cityalight",
@@ -227,7 +195,7 @@
       "filename": "he_will_be.txt"
     },
     {
-      "id": "29",
+      "id": "25",
       "slug": "he_is_worthy",
       "name": "He Is Worthy",
       "artist": "Sovereign Grace",
@@ -235,7 +203,7 @@
       "filename": "he_is_worthy.txt"
     },
     {
-      "id": "30",
+      "id": "26",
       "slug": "cornerstone",
       "name": "Cornerstone",
       "artist": "Hillsong Worship",
@@ -243,7 +211,7 @@
       "filename": "cornerstone.txt"
     },
     {
-      "id": "31",
+      "id": "27",
       "slug": "good_and_gracious_king",
       "name": "Good And Gracious King",
       "artist": "Cityalight",
@@ -251,7 +219,7 @@
       "filename": "good_and_gracious_king.txt"
     },
     {
-      "id": "32",
+      "id": "28",
       "slug": "lord_i_need_you",
       "name": "Lord I Need You",
       "artist": "Matt Maher",
@@ -259,7 +227,7 @@
       "filename": "lord_i_need_you.txt"
     },
     {
-      "id": "33",
+      "id": "29",
       "slug": "the_chorus_of_the_saved",
       "name": "The Chorus Of The Saved",
       "artist": "Emu Music",
@@ -267,7 +235,7 @@
       "filename": "the_chorus_of_the_saved.txt"
     },
     {
-      "id": "34",
+      "id": "30",
       "slug": "we_declare",
       "name": "We Declare",
       "artist": "Emu Music",
@@ -275,7 +243,7 @@
       "filename": "we_declare.txt"
     },
     {
-      "id": "35",
+      "id": "31",
       "slug": "hymn_of_the_saviour",
       "name": "Hymn Of The Saviour",
       "artist": "Emu Music",
@@ -283,7 +251,7 @@
       "filename": "hymn_of_the_saviour.txt"
     },
     {
-      "id": "36",
+      "id": "32",
       "slug": "take_heart",
       "name": "Take Heart",
       "artist": "Emu Music",
@@ -291,7 +259,7 @@
       "filename": "take_heart.txt"
     },
     {
-      "id": "37",
+      "id": "33",
       "slug": "just_as_he_said",
       "name": "Just As He Said",
       "artist": "Emu Music",
@@ -299,7 +267,7 @@
       "filename": "just_as_he_said.txt"
     },
     {
-      "id": "38",
+      "id": "34",
       "slug": "not_my_will_but_yours",
       "name": "Not My Will But Yours",
       "artist": "Emu Music",
@@ -307,28 +275,12 @@
       "filename": "not_my_will_but_yours.txt"
     },
     {
-      "id": "39",
-      "slug": "jesus_christ_over_everything",
-      "name": "Jesus Christ Over Everything",
-      "artist": "Canyon Hills Worship",
-      "year": "2024",
-      "filename": "jesus_christ_over_everything.txt"
-    },
-    {
-      "id": "40",
+      "id": "35",
       "slug": "christ_is_risen_he_is_risen_indeed",
       "name": "Christ Is Risen He Is Risen Indeed",
       "artist": "Keith & Kristyn Getty",
       "year": "2012",
       "filename": "christ_is_risen_he_is_risen_indeed.txt"
-    },
-    {
-      "id": "41",
-      "slug": "praise_the_king",
-      "name": "Praise The King",
-      "artist": "Corey Voss",
-      "year": "2015",
-      "filename": "praise_the_king.txt"
     }
   ]
 }

@@ -130,7 +130,7 @@ describe('themes', () => {
         stubWorker(() => THEMES);
         const { status, body } = await api.call('/songs/themes/v1');
         assert.equal(status, 200);
-        assert.equal(body.length, 56);
+        assert.equal(body.length, (await api.call('/songs/v1')).body.total_songs);
         assert.equal(body[0].themes, 'Grace');
         assert.equal(body[0].total_matches, 1);
     });
