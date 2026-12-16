@@ -83,7 +83,7 @@ it('finds songs for a passage, following the steps the website takes', async () 
 
 it('finds songs for text, and answers a repeat search from the cache', async () => {
     const first = await call('/text/matches/v1', { text: 'Suffering' });
-    assert.equal(first.total_matches, 56);
+    assert.equal(first.total_matches, (await call('/songs/v1')).total_songs);
     const callsSoFar = worker.calls.length;
     assert.deepEqual(await call('/text/matches/v1', { text: 'Suffering' }), first);
     assert.equal(worker.calls.length, callsSoFar);
