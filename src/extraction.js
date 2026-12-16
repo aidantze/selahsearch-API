@@ -150,6 +150,14 @@ function loadCollectionMetadata(collectionKey) {
 }
 
 /**
+ * Reads the summary of every collection from src/store/collections.json
+ */
+function getCollections() {
+    const collectionsPath = path.join(STORE_DIR, 'collections.json');
+    return JSON.parse(fs.readFileSync(collectionsPath, 'utf8')).collections;
+}
+
+/**
  * Reads all songs and lyrics for a given collection key.
  * @param {string} collectionKey - Folder name under src/store (default: 'marsfield_cc')
  */
@@ -222,6 +230,7 @@ function getLyrics(metadataArgs, collectionKey = 'marsfield_cc') {
 module.exports = {
     extractPassage,
     getAllLyrics,
+    getCollections,
     getLyrics,
     formatBookName,
     THEME_SCORE_THRESHOLD
