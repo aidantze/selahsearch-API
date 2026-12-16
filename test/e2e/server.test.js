@@ -4,8 +4,10 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
+const { startFakeGemini } = require('../helpers/fakeGemini');
 const { startFakeWorker } = require('../helpers/fakeWorker');
 
+let gemini;
 let worker;
 let server;
 let base;
@@ -30,13 +32,22 @@ async function call(route, body) {
 }
 
 before(async () => {
+    gemini = await startFakeGemini();
     worker = await startFakeWorker();
     const port = await freePort();
     base = `http://127.0.0.1:${ port }`;
     const root = path.join(__dirname, '../..');
     server = spawn(process.execPath, ['src/app.js'], {
         cwd: root,
-        env: { ...process.env, PORT: port, HF_SPACE_URL: worker.url, HF_TOKEN: '', NLP_CONNECTION_RETRY_DELAY: '0' }
+        env: {
+            ...process.env,
+            PORT: port,
+            HF_SPACE_URL: worker.url,
+            HF_TOKEN: '',
+            NLP_CONNECTION_RETRY_DELAY: '0',
+            GEMINI_API_KEY: 'test-key',
+            GOOGLE_GEMINI_BASE_URL: gemini.url
+        }
     });
     for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output += chunk; });
 
@@ -51,6 +62,7 @@ before(async () => {
 after(async () => {
     server?.kill();
     await worker?.close();
+    await gemini?.close();
 });
 
 it('finds songs for a passage, following the steps the website takes', async () => {
@@ -81,4 +93,12 @@ it('finds themes for text', async () => {
     const { themes } = await call('/text/themes/v1', { text: 'Amazing grace' });
     assert.equal(themes[0].theme, 'Grace');
     assert.deepEqual(worker.calls.at(-1), { endpoint: 'extract_themes', data: ['Amazing grace'] });
+});
+
+it('explains the results of a search', async () => {
+    const { matches } = await call('/text/matches/v1', { text: 'Suffering' });
+    const { summary, songs } = await call('/text/matches/explanation/v1', { text: 'Suffering' });
+    assert.equal(summary, 'They share a theme.');
+    assert.deepEqual(songs.map(s => s.name), matches.slice(0, 5).map(m => m.name));
+    assert.equal(gemini.calls.length, 1);
 });

@@ -46,6 +46,8 @@ const { Client } = require("@gradio/client");
 const { extractPassage, getAllLyrics, getCollections, getLyrics, THEME_SCORE_THRESHOLD } = require('./extraction');
 const { MongoClient, ServerApiVersion } = require('mongodb');
 const nlpCache = require('./utils/nlpCache');
+const { explainMatches } = require('./utils/gemini');
+const { explanationLimits } = require('./utils/rateLimit');
 const { mergePassageRequests } = require('./utils/passages');
 const { spawn } = require('child_process');
 
@@ -172,159 +174,234 @@ app.get('/songs/v1', (req, res) => {
 });
 
 /**
+ * Asks the NLP worker to score every song in a collection against some text
+ */
+async function scoreSongs(text, collectionKey, timeout) {
+    console.log("Extracting lyrics of all songs...");
+    const songs = getAllLyrics(collectionKey).map(s => ({
+        name: s.name,
+        artist: s.artist,
+        year: s.year,
+        lyrics: s.lyrics
+    }));
+
+    // Call to SelahSearch NLP Agent in Hugging Face Space
+    const HF_TOKEN = process.env.HF_TOKEN;
+    const HF_SPACE_URL = process.env.HF_SPACE_URL;
+
+    console.log("Connecting to the NLP worker...");
+    let results;
+    let retries = 2;
+    while (retries > 0) {
+        try {
+            // connect to client
+            const client = await Client.connect(HF_SPACE_URL, { token: HF_TOKEN });
+
+            // connection successful
+            console.log("Connection successful. Calling the model...");
+            const response = await client.predict(`/predict`, {
+                passage_text: text,
+                songs_json: JSON.stringify(songs)
+            }, {
+                headers: {
+                    'Authorization': `Bearer ${ HF_TOKEN }`
+                },
+                timeout
+            });
+
+            // Gradio returns results inside an 'data' array
+            results = response.data[0];
+            break; // Connection succeeded! Drop out of loop.
+        } catch (connectError) {
+            retries--;
+            console.warn(`[Connection Attempt] Space is waking up or unavailable. Retries left: ${ retries }. Message: ${ connectError.message }`);
+
+            // If connection failed, attempt to fire a hard restart request 
+            if (retries === 1) {
+                await forceHuggingFaceRestart();
+            } else if (retries === 0) {
+                throw connectError; // Out of retries, send to the route's catch block
+            }
+
+            // Wait before trying to connect again
+            await new Promise(resolve => setTimeout(resolve, NLP_CONNECTION_RETRY_DELAY));
+        }
+    }
+
+    if (results && results.error) {
+        console.error("NLP Agent Logic Error:", results.error);
+        const error = new Error("The NLP agent processed the request but encountered a logic error.");
+        error.statusCode = 422;
+        error.details = results.error;
+        throw error;
+    }
+    return results;
+}
+
+/**
+ * Finds the songs matching a list of bible passages, from the cache if possible.
+ * Returns the response for /songs/matches, and the full text of the passages.
+ */
+async function findPassageMatches(requestedPassages, collectionKey) {
+    if (!requestedPassages || !Array.isArray(requestedPassages) || requestedPassages.length === 0) {
+        throw Object.assign(new Error("A 'passages' array is required in the request body."), { statusCode: 400 });
+    }
+
+    // parse passages by handling duplicates and overlaps
+    const mergedRequests = mergePassageRequests(requestedPassages);
+
+    // extract passages and combine all text contents together
+    let combinedText = "";
+    const resolvedPassages = [];
+    for (const p of mergedRequests) {
+        // Note: If extractPassage() throws, execution jumps straight to the route's catch block
+        const extracted = extractPassage(
+            p.book,
+            p.startChapter,
+            p.startVerse,
+            p.endChapter,
+            p.endVerse
+        );
+
+        combinedText += extracted.text + "\n\n";
+
+        resolvedPassages.push({
+            book: extracted.resolved.book,
+            startChapter: extracted.resolved.startChapter,
+            startVerse: extracted.resolved.startVerse,
+            endChapter: extracted.resolved.endChapter,
+            endVerse: extracted.resolved.endVerse,
+            // passageSnippet returns first 100 characters, then all characters before next space before ...
+            passageSnippet: (() => {
+                const txt = extracted.text;
+                if (txt.length <= 100) return txt;
+                const nextSpace = txt.indexOf(' ', 100);
+                return nextSpace === -1 ? txt : txt.substring(0, nextSpace) + "...";
+            })()
+        });
+    }
+    const text = combinedText.trim();
+
+    console.log("Attempting to retrieve from cache...");
+    const cacheKey = nlpCache.generateKey(collectionKey, '/predict/passage', { passages: resolvedPassages });
+    const cachedResult = nlpCache.get(cacheKey);
+    if (cachedResult) {
+        console.log(`[Cache Hit] Returning cached matches for collection: ${ collectionKey }`);
+        return { result: cachedResult, text };
+    }
+
+    const matches = await scoreSongs(text, collectionKey, NLP_WORKER_TIMEOUT);
+    const result = {
+        collection: collectionKey,
+        passages: resolvedPassages,
+        total_matches: matches.length,
+        matches: matches
+    };
+    nlpCache.set(cacheKey, result);
+    return { result, text };
+}
+
+/**
+ * Finds the songs relating to some text, from the cache if possible.
+ * Returns the response for /text/matches.
+ */
+async function findTextMatches(text, collectionKey) {
+    if (!text) {
+        throw Object.assign(new Error("A 'text' field is required in the request body."), { statusCode: 400 });
+    }
+
+    console.log("Attempting to retrieve from cache...");
+    const cacheKey = nlpCache.generateKey(collectionKey, '/predict/text', { text });
+    const cachedResult = nlpCache.get(cacheKey);
+    if (cachedResult) {
+        console.log(`[Cache Hit] Returning cached matches for text query in collection: ${ collectionKey }`);
+        return cachedResult;
+    }
+
+    const matches = await scoreSongs(text, collectionKey, 60000);  // 60s timeout
+    const result = {
+        collection: collectionKey,
+        search_query: text,
+        total_matches: matches.length,
+        matches: matches
+    };
+    nlpCache.set(cacheKey, result);
+    return result;
+}
+
+/**
+ * Explains the best matches of a search with Gemini, from the cache if possible
+ */
+async function explainTopMatches(search, { collection, matches }) {
+    const cacheKey = nlpCache.generateKey(collection, '/explanation', search);
+    const cachedResult = nlpCache.get(cacheKey);
+    if (cachedResult) {
+        console.log(`[Cache Hit] Returning cached explanation for collection: ${ collection }`);
+        return cachedResult;
+    }
+
+    console.log("Asking Gemini to explain the matches...");
+    const artists = new Map(getAllLyrics(collection).map(s => [s.name, s.artist]));
+    const explanation = await explainMatches(search, matches.map(m => ({ ...m, artist: artists.get(m.name) })));
+    nlpCache.set(cacheKey, explanation);
+    return explanation;
+}
+
+/**
+ * Sends the error response for the matches and explanation routes
+ */
+function sendMatchesError(res, error) {
+    console.error("Gateway Error:", error.response?.data || error.message);
+
+    if (error.statusCode) {
+        return res.status(error.statusCode).json({ error: error.message, code: error.code, details: error.details });
+    }
+
+    // Handle "Cold Start" on Hugging Face (if space is sleeping)
+    if (error.response?.status === 503 || error.code === 'ECONNABORTED') {
+        return res.status(503).json({
+            error: "NLP Agent is currently waking up or overwhelmed. Please retry in a moment."
+        });
+    }
+
+    // Handle extractPassage() passage does not exist or other syntax errors (e.g. start > end)
+    const msg = error.message;
+    let statusCode = (msg.includes("does not exist") || msg.includes("out of bounds") || msg.includes("required")) ? 404 : 400;
+    res.status(statusCode).json({ error: msg });
+}
+
+/**
  * Get songs matching list of bible passages provided as input
  */
 app.post('/songs/matches/v1', async (req, res) => {
     console.log("Received request for /songs/matches...");
     try {
-        // Extract raw query params
         const collectionKey = req.query.collection || req.body.collection || 'marsfield_cc';
+        const { result } = await findPassageMatches(req.body.passages, collectionKey);
 
-        console.log("Parsing query passages...");
-        const requestedPassages = req.body.passages;
-
-        if (!requestedPassages || !Array.isArray(requestedPassages) || requestedPassages.length === 0) {
-            return res.status(400).json({ error: "A 'passages' array is required in the request body." });
-        }
-
-        // parse passages by handling duplicates and overlaps
-        const mergedRequests = mergePassageRequests(requestedPassages);
-
-        // extract passages and combine all text contents together
-        let combinedText = "";
-        let firstResolved = null;
-        const resolvedPassages = [];
-        for (const p of mergedRequests) {
-            // Note: If extractPassage() throws, execution jumps straight to the main catch block
-            const extracted = extractPassage(
-                p.book,
-                p.startChapter,
-                p.startVerse,
-                p.endChapter,
-                p.endVerse
-            );
-
-            combinedText += extracted.text + "\n\n";
-
-            // Save the first resolved metadata block for the JSON response structure
-            if (!firstResolved) {
-                firstResolved = extracted.resolved;
-            }
-
-            resolvedPassages.push({
-                book: extracted.resolved.book,
-                startChapter: extracted.resolved.startChapter,
-                startVerse: extracted.resolved.startVerse,
-                endChapter: extracted.resolved.endChapter,
-                endVerse: extracted.resolved.endVerse,
-                // passageSnippet returns first 100 characters, then all characters before next space before ...
-                passageSnippet: (() => {
-                    const txt = extracted.text;
-                    if (txt.length <= 100) return txt;
-                    const nextSpace = txt.indexOf(' ', 100);
-                    return nextSpace === -1 ? txt : txt.substring(0, nextSpace) + "...";
-                })()
-            });
-        }
-
-        const passage = {
-            text: combinedText.trim(),
-            resolved: firstResolved
-        };
-
-        console.log("Attempting to retrieve from cache...");
-        const cacheKey = nlpCache.generateKey(collectionKey, '/predict/passage', { passages: resolvedPassages });
-        const cachedResult = nlpCache.get(cacheKey);
-        if (cachedResult) {
-            console.log(`[Cache Hit] Returning cached matches for collection: ${ collectionKey }`);
-            return res.json(cachedResult);
-        }
-
-        console.log("Extracting lyrics of all songs...");
-        const songs = getAllLyrics(collectionKey).map(s => ({
-            name: s.name,
-            artist: s.artist,
-            year: s.year,
-            lyrics: s.lyrics
-        }));
-
-        // Call to SelahSearch NLP Agent in Hugging Face Space
-        const HF_TOKEN = process.env.HF_TOKEN;
-        const HF_SPACE_URL = process.env.HF_SPACE_URL;
-
-        console.log("Connecting to the NLP worker...");
-        let retries = 2;
-        while (retries > 0) {
-            try {
-                // connect to client
-                const client = await Client.connect(HF_SPACE_URL, { token: HF_TOKEN });
-
-                // connection successful
-                console.log("Connection successful. Calling the model...");
-                const response = await client.predict(`/predict`, {
-                    passage_text: passage.text,
-                    songs_json: JSON.stringify(songs)
-                }, {
-                    headers: {
-                        'Authorization': `Bearer ${ HF_TOKEN }`
-                    },
-                    timeout: NLP_WORKER_TIMEOUT
-                });
-
-                // Gradio returns results inside an 'data' array
-                const results = response.data[0];
-                if (results && results.error) {
-                    console.error("NLP Agent Logic Error:", results.error);
-                    return res.status(422).json({
-                        error: "The NLP agent processed the request but encountered a logic error.",
-                        details: results.error
-                    });
-                }
-
-                const responseData = {
-                    collection: collectionKey,
-                    passages: resolvedPassages,
-                    total_matches: results.length,
-                    matches: results
-                };
-
-                // Save to Cache before returning
-                nlpCache.set(cacheKey, responseData);
-
-                console.log("Returning response packet as json...\n");
-                return res.json(responseData);
-
-                // Connection succeeded! Drop out of loop.
-            } catch (connectError) {
-                retries--;
-                console.warn(`[Connection Attempt] Space is waking up or unavailable. Retries left: ${ retries }. Message: ${ connectError.message }`);
-
-                // If connection failed, attempt to fire a hard restart request 
-                if (retries === 1) {
-                    await forceHuggingFaceRestart();
-                } else if (retries === 0) {
-                    throw connectError; // Out of retries, send to main catch block
-                }
-
-                // Wait before trying to connect again
-                await new Promise(resolve => setTimeout(resolve, NLP_CONNECTION_RETRY_DELAY));
-            }
-        }
-
+        console.log("Returning response packet as json...\n");
+        res.json(result);
     } catch (error) {
-        console.error("Gateway Error:", error.response?.data || error.message);
+        sendMatchesError(res, error);
+    }
+});
 
-        // Handle "Cold Start" on Hugging Face (if space is sleeping)
-        if (error.response?.status === 503 || error.code === 'ECONNABORTED') {
-            return res.status(503).json({
-                error: "NLP Agent is currently waking up or overwhelmed. Please retry in a moment."
-            });
-        }
+/**
+ * Get an AI explanation of why the best songs from /songs/matches suit the passages provided as input
+ */
+app.post('/songs/matches/explanation/v1', explanationLimits, async (req, res) => {
+    console.log("Received request for /songs/matches/explanation...");
+    try {
+        const collectionKey = req.query.collection || req.body.collection || 'marsfield_cc';
+        const { result, text } = await findPassageMatches(req.body.passages, collectionKey);
+        const references = result.passages.map(p =>
+            `${ p.book } ${ p.startChapter }:${ p.startVerse } to ${ p.endChapter }:${ p.endVerse }`);
+        const explanation = await explainTopMatches({ references, text }, result);
 
-        // Handle extractPassage() passage does not exist or other syntax errors (e.g. start > end)
-        const msg = error.message;
-        let statusCode = (msg.includes("does not exist") || msg.includes("out of bounds") || msg.includes("required")) ? 404 : 400;
-        res.status(statusCode).json({ error: msg });
+        console.log("Returning response packet as json...\n");
+        res.json({ collection: result.collection, passages: result.passages, ...explanation });
+    } catch (error) {
+        sendMatchesError(res, error);
     }
 });
 
@@ -334,103 +411,30 @@ app.post('/songs/matches/v1', async (req, res) => {
 app.post('/text/matches/v1', async (req, res) => {
     console.log("Received request for /text/matches...");
     try {
-        console.log("Parsing text in request body...");
         const collectionKey = req.query.collection || req.body.collection || 'marsfield_cc';
-        const text = req.body.text;
-        if (!text) {
-            return res.status(400).json({ error: "A 'text' field is required in the request body." });
-        }
+        const result = await findTextMatches(req.body.text, collectionKey);
 
-        console.log("Attempting to retrieve from cache...");
-        const cacheKey = nlpCache.generateKey(collectionKey, '/predict/text', { text });
-        const cachedResult = nlpCache.get(cacheKey);
-        if (cachedResult) {
-            console.log(`[Cache Hit] Returning cached matches for text query in collection: ${ collectionKey }`);
-            return res.json(cachedResult);
-        }
-
-        console.log("Extracting lyrics of all songs...");
-        const songs = getAllLyrics(collectionKey).map(s => ({
-            name: s.name,
-            artist: s.artist,
-            year: s.year,
-            lyrics: s.lyrics
-        }));
-
-        // Call to SelahSearch NLP Agent in Hugging Face Space
-        const HF_TOKEN = process.env.HF_TOKEN;
-        const HF_SPACE_URL = process.env.HF_SPACE_URL;
-
-        console.log("Connecting to the NLP worker...");
-        let retries = 2;
-        while (retries > 0) {
-            try {
-                // connect to client
-                const client = await Client.connect(HF_SPACE_URL, { token: HF_TOKEN });
-
-                // connection successful
-                console.log("Connection successful. Calling the model...");
-                const response = await client.predict(`/predict`, {
-                    passage_text: text,
-                    songs_json: JSON.stringify(songs)
-                }, {
-                    headers: {
-                        'Authorization': `Bearer ${ HF_TOKEN }`
-                    },
-                    timeout: 60000  // 60s timeout
-                });
-
-                // Gradio returns results inside an 'data' array
-                const results = response.data[0];
-                if (results && results.error) {
-                    console.error("NLP Agent Logic Error:", results.error);
-                    return res.status(422).json({
-                        error: "The NLP agent processed the request but encountered a logic error.",
-                        details: results.error
-                    });
-                }
-
-                const responseData = {
-                    collection: collectionKey,
-                    search_query: text,
-                    total_matches: results.length,
-                    matches: results
-                };
-
-                // Save to Cache before returning
-                nlpCache.set(cacheKey, responseData);
-
-                console.log("Returning response packet as json...\n");
-                return res.json(responseData);  // Connection succeeded! Drop out of loop.
-            } catch (connectError) {
-                retries--;
-                console.warn(`[Connection Attempt] Space is waking up or unavailable. Retries left: ${ retries }. Message: ${ connectError.message }`);
-
-                // If connection failed, attempt to fire a hard restart request 
-                if (retries === 1) {
-                    await forceHuggingFaceRestart();
-                } else if (retries === 0) {
-                    throw connectError; // Out of retries, send to main catch block
-                }
-
-                // Wait before trying to connect again
-                await new Promise(resolve => setTimeout(resolve, NLP_CONNECTION_RETRY_DELAY));
-            }
-        }
-
+        console.log("Returning response packet as json...\n");
+        res.json(result);
     } catch (error) {
-        console.error("Gateway Error:", error.response?.data || error.message);
+        sendMatchesError(res, error);
+    }
+});
 
-        // Handle "Cold Start" on Hugging Face (if space is sleeping)
-        if (error.response?.status === 503 || error.code === 'ECONNABORTED') {
-            return res.status(503).json({
-                error: "NLP Agent is currently waking up or overwhelmed. Please retry in a moment."
-            });
-        }
+/**
+ * Get an AI explanation of why the best songs from /text/matches suit the text provided as input
+ */
+app.post('/text/matches/explanation/v1', explanationLimits, async (req, res) => {
+    console.log("Received request for /text/matches/explanation...");
+    try {
+        const collectionKey = req.query.collection || req.body.collection || 'marsfield_cc';
+        const result = await findTextMatches(req.body.text, collectionKey);
+        const explanation = await explainTopMatches({ text: result.search_query }, result);
 
-        const msg = error.message;
-        let statusCode = (msg.includes("does not exist") || msg.includes("out of bounds")) ? 404 : 400;
-        res.status(statusCode).json({ error: msg });
+        console.log("Returning response packet as json...\n");
+        res.json({ collection: result.collection, search_query: result.search_query, ...explanation });
+    } catch (error) {
+        sendMatchesError(res, error);
     }
 });
 
@@ -898,14 +902,6 @@ app.post('/song/lyrics/v1', async (req, res) => {
 
 /**
  * Get all songs whose part of their lyrics or name match the theme provided as input
- */
-
-/**
- * Get general AI explainability to reason the output of a particular response to songs/matches
- */
-
-/**
- * Get general AI explainability to reason the output of a particular response to text/matches
  */
 
 

@@ -23,11 +23,13 @@
   },
   "homepage": "https://github.com/aidantze/selahsearch#readme",
   "dependencies": {
+    "@google/genai": "^3.10.0",
     "@gradio/client": "^2.0.4",
     "axios": "^1.13.4",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
     "mongodb": "^7.0.0"
   }
 }

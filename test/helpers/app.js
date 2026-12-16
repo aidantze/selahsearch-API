@@ -3,6 +3,9 @@
 process.env.HF_SPACE_URL = 'http://127.0.0.1:1'; // nothing listens here, so no test can reach a real worker
 process.env.HF_TOKEN = '';
 process.env.NLP_CONNECTION_RETRY_DELAY = '0';
+process.env.GEMINI_API_KEY = 'test-key';
+process.env.GOOGLE_GEMINI_BASE_URL = 'http://127.0.0.1:1';
+process.env.GEMINI_MODEL = '';
 
 const { mock } = require('node:test');
 for (const method of ['log', 'warn', 'error']) mock.method(console, method, () => {});
@@ -17,10 +20,10 @@ async function startApp() {
     await new Promise(resolve => server.once('listening', resolve));
     const base = `http://127.0.0.1:${ server.address().port }`;
 
-    const call = async (path, body) => {
+    const call = async (path, body, headers) => {
         const response = await fetch(base + path, body && {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...headers },
             body: JSON.stringify(body)
         });
         return { status: response.status, headers: response.headers, body: await response.json() };
