@@ -23,6 +23,12 @@ In order to fully run the backend locally, you must also have `.env` file setup 
 - `PORT=3000` the port to run the backend on. Do not use port 8000 if you are also running the NLP worker locally
 - `HF_SPACE_URL=<huggingface-space-URL>` the URL of the NLP worker, set to http://localhost:8000 if working locally
 - `HF_TOKEN=<your-huggingface-token>` your access token for both the huggingface NLP worker and its transformer model. You should generate one for your account
+- `GEMINI_API_KEY=<your-gemini-key>` needed only for AI explanations. Create one in [Google AI Studio](https://aistudio.google.com/apikey)
+
+These are optional:
+- `GEMINI_MODEL` the Gemini model to use (default `gemini-3.5-flash-lite`)
+- `EXPLANATIONS_PER_VISITOR` explanations one visitor can request every 10 minutes (default 10)
+- `EXPLANATIONS_PER_DAY` explanations everyone together can request each day (default 300)
 
 Copy `.env.example` to `.env` to get started.
 
@@ -30,16 +36,27 @@ Copy `.env.example` to `.env` to get started.
 
 `GET /collections/v1` lists the song collections, without their songs. It returns the entries in `src/store/collections.json`, so a collection added there appears on the website too. `GET /songs/v1?collection=<key>` returns the songs in one collection.
 
+## AI explanations
+
+`POST /songs/matches/explanation/v1` and `POST /text/matches/explanation/v1` explain why the five best songs suit a search. They take the same body as `/songs/matches/v1` and `/text/matches/v1`, and return a `summary` and a `reason` for each song, written by Google Gemini.
+
+- **Instructions:** Gemini's rules are in `src/prompts/explain-matches.md`. They are sent as its system instruction, apart from the search, so text typed by a visitor can't replace them.
+- **What Gemini gets:** the search, and each song's name, artist, score and themes. Lyrics are never sent. On Gemini's free tier, Google may use this data to improve its products.
+- **No tools:** Gemini can only read the request and reply. It can't search the web or change anything.
+- **Limits:** `src/utils/rateLimit.js` limits each visitor, and everyone together. Explanations are cached for 2 hours. Counts reset when the server restarts.
+
+Errors from Gemini have a `code`: `refused` (422), `rate_limited` (429) or `unavailable` (502 or 503).
+
 ## Tests
 
 | Command | What it runs |
 | --- | --- |
 | `npm test` | Everything below |
 | `npm run test:unit` | Passage lookup, caching, and checks that every stored song is complete |
-| `npm run test:integration` | Every route, with the NLP worker stubbed |
-| `npm run test:e2e` | The real server process, against a local stand-in for the NLP worker |
+| `npm run test:integration` | Every route, with the NLP worker and Gemini stubbed |
+| `npm run test:e2e` | The real server process, against local stand-ins for the NLP worker and Gemini |
 
-The tests need Node 22 or later, and never contact Hugging Face. GitHub Actions runs them on every pull request and every push to `main` (`.github/workflows/ci.yml`).
+The tests need Node 22 or later, and never contact Hugging Face or Google. GitHub Actions runs them on every pull request and every push to `main` (`.github/workflows/ci.yml`).
 
 ## Acknowledgements
 
